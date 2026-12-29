@@ -1,0 +1,135 @@
+@[reducible] def Retention.Rate : Set ℝ :=
+Set.Icc 0 1
+def Retention.failure : MeasureTheory.Measure ↑Rate → ℕ → ℝ :=
+fun μ h => 1 - ∫ (u : ↑Rate), ↑u ^ h ∂μ
+Retention.failure_integral (μ : MeasureTheory.Measure ↑Rate) [MeasureTheory.IsProbabilityMeasure μ] (h : ℕ) :
+  Retention.failure μ h = ∫ (u : ↑Rate), 1 - ↑u ^ h ∂μ
+def Retention.day : ℕ → ℕ :=
+fun i => 2 ^ i
+def Retention.terminal : ℕ → ℕ :=
+fun L => 3 * day (L - 1)
+def Retention.ratio : ℕ → ℕ → ℕ :=
+fun L i => 3 * day (L - 1 - i)
+def Retention.menu : ℕ → ℕ → Prop :=
+fun L h => ∃ i < L, h = day i ∨ h = 2 * day i ∨ h = 3 * day i
+def Retention.dates : ℕ → Finset ℕ :=
+fun L => (Finset.range L).biUnion fun i => {day i, 2 * day i, 3 * day i}
+def Retention.triple : ℕ → ℕ → ℕ → Finset ℕ :=
+fun L i c => {day i, c * day i, terminal L}
+def Retention.scheduled : ℕ → Finset ℕ → Prop :=
+fun L A => ∃ i < L, A = triple L i 2 ∨ 3 * day i < terminal L ∧ A = triple L i 3
+def Retention.cohorts : ℕ → Finset (Finset ℕ) :=
+fun L => (Finset.range L).biUnion fun i => insert (triple L i 2) (if 3 * day i < terminal L then {triple L i 3} else ∅)
+Retention.mem_dates {h L : ℕ} : h ∈ dates L ↔ menu L h
+Retention.mem_cohorts {A : Finset ℕ} {L : ℕ} : A ∈ cohorts L ↔ scheduled L A
+structure Retention.Fit : Type
+number of parameters: 0
+fields:
+  Retention.Fit.b : ℝ
+  Retention.Fit.v : ℝ
+  Retention.Fit.b₀ : 0 ≤ self.b
+  Retention.Fit.b₁ : self.b ≤ 1
+  Retention.Fit.v₀ : 0 ≤ self.v
+  Retention.Fit.v₁ : self.v ≤ 1
+constructor:
+  Retention.Fit.mk (b v : ℝ) (b₀ : 0 ≤ b) (b₁ : b ≤ 1) (v₀ : 0 ≤ v) (v₁ : v ≤ 1) : Fit
+def Retention.Fit.val : Fit → ℕ → ℝ :=
+fun f h => f.b * (1 - f.v ^ h)
+def Retention.closeOn : (ℕ → ℝ) → Fit → Finset ℕ → ℝ → Prop :=
+fun y f A δ => ∀ h ∈ A, |y h - f.val h| ≤ δ
+def Retention.localFits : ℕ → (ℕ → ℝ) → ℝ → Prop :=
+fun L y δ => ∀ (A : Finset ℕ), scheduled L A → ∃ f, closeOn y f A δ
+def Retention.Matches : ℕ → (ℕ → ℝ) → Prop :=
+fun L y => ∀ i < L, ∃ f, f.val (day i) = y (day i) ∧ f.val (terminal L) = y (terminal L)
+def Retention.boundedByLast : ℕ → (ℕ → ℝ) → Prop :=
+fun L y => ∀ (h : ℕ), menu L h → 0 ≤ y h ∧ y h ≤ y (terminal L)
+def Retention.globalFit : ℕ → (ℕ → ℝ) → ℝ → Prop :=
+fun L y δ => ∃ f, ∀ (h : ℕ), menu L h → |y h - f.val h| ≤ δ
+Retention.exact_anchor {t m : ℕ} (ht : 0 < t) (hm : 0 < m) {x B : ℝ} (hx : 0 ≤ x) (hl : x ≤ B) (hu : B ≤ 1)
+  (hp : (1 - x) ^ m ≤ 1 - B) : ∃ f, f.val t = x ∧ f.val (m * t) = B
+Retention.power_moment (μ : MeasureTheory.Measure ↑Rate) [MeasureTheory.IsProbabilityMeasure μ] (t m : ℕ) :
+  (1 - Retention.failure μ t) ^ m ≤ 1 - Retention.failure μ (m * t)
+Retention.model_matches (μ : MeasureTheory.Measure ↑Rate) [MeasureTheory.IsProbabilityMeasure μ] (L : ℕ) :
+  Matches L (Retention.failure μ)
+def Retention.S : ℕ → ℝ → ℝ :=
+fun n q => ∑ j ∈ Finset.range n, q ^ j
+def Retention.Point : ℕ → ℕ → ℝ → ℝ → Prop :=
+fun m c x w => ∃ q, 0 ≤ q ∧ q ≤ 1 ∧ x * S m q = 1 ∧ w = x * S c q
+Retention.Fit.point (f : Fit) {L i : ℕ} (hi : i < L) (c : ℕ) {B : ℝ} (hb : f.val (terminal L) = B) (hp : 0 < B) :
+  Point (ratio L i) c (f.val (day i) / B) (f.val (c * day i) / B)
+Retention.Point.domain {m c : ℕ} {x w : ℝ} (p : Point m c x w) (hm : 1 ≤ m) : 1 / ↑m ≤ x ∧ x ≤ 1
+Retention.Point.rise {m : ℕ} {x w : ℝ} (hm : 2 ≤ m) (p : Point m 2 x w) : 1 - (1 - x) ^ 2 ≤ w ∧ w ≤ 2 * x
+Retention.Point.lip {m c : ℕ} {x y w u : ℝ} (hc : 1 ≤ c) (hm : c ≤ m) (p : Point m c x w) (p' : Point m c y u) :
+  |w - u| ≤ ↑c * |x - y|
+Retention.Point.regions {m : ℕ} {x y w u : ℝ} (hm : 2 ≤ m) (p : Point m 2 x w) (p' : Point m 2 y u) :
+  (x ≤ 1 / 8 → y ≤ 1 / 8 → 3 / 2 * |x - y| ≤ |w - u|) ∧ (4 / 5 ≤ x → 4 / 5 ≤ y → |w - u| ≤ |x - y| / 2)
+def Retention.normAt : ℕ → (ℕ → ℝ) → ℕ → ℝ :=
+fun L y h => y h / y (terminal L)
+Retention.coordinate {a A x B δ : ℝ} (ha : 0 ≤ a) (haa : a ≤ A) (hp : 0 < A) (hb : 0 < B) (ha' : |x - a| ≤ δ)
+  (he : |B - A| ≤ δ) : |x / B - a / A| ≤ 2 * (δ / B)
+Retention.localFits.all {L i c : ℕ} {y : ℕ → ℝ} {δ : ℝ} (h : localFits L y δ) (hm : Matches L y) (hd : 0 ≤ δ)
+  (hi : i < L) (hc : c = 2 ∨ c = 3) : ∃ f, closeOn y f (triple L i c) δ
+Retention.normalized_step {L i c : ℕ} {y : ℕ → ℝ} {δ : ℝ} (hm : Matches L y) (hs : localFits L y δ) (hd : 0 ≤ δ)
+  (hb : δ < y (terminal L)) (hi : i < L) (hc : c = 2 ∨ c = 3) :
+  ∃ w, Point (ratio L i) c (normAt L y (day i)) w ∧ |normAt L y (c * day i) - w| ≤ 2 * (1 + ↑c) * (δ / y (terminal L))
+def Retention.Approx : ℕ → (ℕ → ℝ) → ℝ → Prop :=
+fun L z η =>
+  ∀ i < L, ∀ (c : ℕ), c = 2 ∨ c = 3 → ∃ w, Point (ratio L i) c (z (day i)) w ∧ |z (c * day i) - w| ≤ 2 * (1 + ↑c) * η
+def Retention.Exact : ℕ → (ℕ → ℝ) → Prop :=
+fun L s => ∀ i < L, ∀ (c : ℕ), Point (ratio L i) c (s (day i)) (s (c * day i))
+Retention.Approx.crossing {L : ℕ} {z : ℕ → ℝ} {η : ℝ} (hz : Approx L z η) (hL : 1 ≤ L) :
+  ∃ a < L, 1 / 16 ≤ z (day a) ∧ ∀ i < a, z (day i) < 1 / 16
+Retention.Approx.before {L i : ℕ} {z s : ℕ → ℝ} {η : ℝ} (hz : Approx L z η) (hs : Exact L s) (hi : i < L)
+  (he : η < 1 / 10000) (hx : z (day i) < 1 / 16) (hb : |z (day (i + 1)) - s (day (i + 1))| ≤ 12 * η) :
+  |z (day i) - s (day i)| ≤ 12 * η
+Retention.Exact.six {L a : ℕ} {s : ℕ → ℝ} (hs : Exact L s) (ha : 1 / 16 ≤ s (day a)) {d : ℕ} (hd : a + d ≤ L)
+  (hl : 6 ≤ d) : 49 / 50 ≤ s (day (a + d))
+Retention.Approx.short {L a : ℕ} {z s : ℕ → ℝ} {η : ℝ} (hz : Approx L z η) (hs : Exact L s)
+  (hit : z (day a) = s (day a)) (d : ℕ) (hd : a + d ≤ L) : |z (day (a + d)) - s (day (a + d))| ≤ 6 * (2 ^ d - 1) * η
+Retention.Approx.after {L i : ℕ} {z s : ℕ → ℝ} {η : ℝ} (hz : Approx L z η) (hs : Exact L s) (hi : i < L) (hn : 0 ≤ η)
+  (he : η < 1 / 10000) (hh : 49 / 50 ≤ s (day i)) (hb : |z (day i) - s (day i)| ≤ 378 * η) :
+  |z (day (i + 1)) - s (day (i + 1))| ≤ 378 * η
+Retention.Approx.propagate {L a : ℕ} {z s : ℕ → ℝ} {η : ℝ} (hz : Approx L z η) (hs : Exact L s) (ha : a < L)
+  (he : η < 1 / 10000) (hn : 0 ≤ η) (first : ∀ i < a, z (day i) < 1 / 16) (hit : z (day a) = s (day a))
+  (high : 1 / 16 ≤ z (day a)) (h : ℕ) : menu L h → |z h - s h| ≤ 1142 * η
+Retention.uniform_witness {L : ℕ} {y : ℕ → ℝ} {δ : ℝ} (hL : 1 ≤ L) (hy : boundedByLast L y) (hm : Matches L y)
+  (hd : 0 ≤ δ) (hs : localFits L y δ) : globalFit L y (10000 * δ)
+Retention.calendar_witness (μ : MeasureTheory.Measure ↑Rate) [MeasureTheory.IsProbabilityMeasure μ] {L : ℕ} {δ : ℝ}
+  (hL : 1 ≤ L) (hd : 0 ≤ δ) (hs : localFits L (Retention.failure μ) δ) : globalFit L (Retention.failure μ) (10000 * δ)
+def Retention.Optimal : (ℕ → ℝ) → Finset ℕ → ℝ → Prop :=
+fun y A d => (∃ f, closeOn y f A d) ∧ ∀ (f : Fit) (d' : ℝ), closeOn y f A d' → d ≤ d'
+Retention.minimum_exists (y : ℕ → ℝ) {A : Finset ℕ} (ha : A.Nonempty) : ∃ d, Optimal y A d
+def Retention.loss : (ℕ → ℝ) → Finset ℕ → ℝ :=
+fun y A => if ha : A.Nonempty then ⋯.choose else 0
+Retention.loss_spec (y : ℕ → ℝ) {A : Finset ℕ} (ha : A.Nonempty) : Optimal y A (loss y A)
+def Retention.worst : {L : ℕ} → 1 ≤ L → (ℕ → ℝ) → ℝ :=
+fun {L} hL y => (cohorts L).sup' ⋯ (loss y)
+Retention.worst_attained {L : ℕ} (hL : 1 ≤ L) (y : ℕ → ℝ) : ∃ A ∈ cohorts L, worst hL y = loss y A
+Retention.calendar_bound (μ : MeasureTheory.Measure ↑Rate) [MeasureTheory.IsProbabilityMeasure μ] {L : ℕ} (hL : 1 ≤ L) :
+  loss (Retention.failure μ) (dates L) ≤ 10000 * worst hL (Retention.failure μ)
+Retention.bad_triple (μ : MeasureTheory.Measure ↑Rate) [MeasureTheory.IsProbabilityMeasure μ] {L : ℕ} (hL : 1 ≤ L)
+  (e : ℝ) (hbad : e / 2 ≤ loss (Retention.failure μ) (dates L)) :
+  ∃ A ∈ cohorts L, e / 20000 ≤ loss (Retention.failure μ) A
+Retention.Controls.one_scale : cohorts 1 = {{1, 2, 3}} ∧ dates 1 = {1, 2, 3}
+Retention.Controls.no_decline {L : ℕ} (hL : 1 ≤ L) :
+  loss (Retention.failure (MeasureTheory.Measure.dirac Controls.oneRate)) (dates L) = 0
+Retention.Controls.closed_threshold :
+  0 / 2 ≤ loss (Retention.failure (MeasureTheory.Measure.dirac Controls.oneRate)) (dates 1) ∧
+    ¬∃ A ∈ cohorts 1, 0 / 20000 < loss (Retention.failure (MeasureTheory.Measure.dirac Controls.oneRate)) A
+Retention.Controls.long_chain :
+  have y := Retention.failure (MeasureTheory.Measure.dirac Controls.half);
+  y 1 < y 2 ∧ loss y (dates 8) = 0 ∧ 49 / 50 ≤ normAt 8 y (day 8) ∧ loss y (dates 8) ≤ 10000 * worst ⋯ y
+Retention.Controls.separate_witnesses :
+  ∃ y f g, f.b ≠ g.b ∧ closeOn y f (triple 2 0 2) (1 / 16) ∧ closeOn y g (triple 2 0 3) (1 / 16)
+Retention.Controls.incompatible_terminal :
+  ¬∃ y, closeOn y quiet (triple 2 0 2) 0 ∧ closeOn y (Controls.flat 1 ⋯ ⋯) (triple 2 0 3) 0
+def Retention.Controls.shortened : Finset (Finset ℕ) :=
+(cohorts 3).erase (triple 3 2 2)
+def Retention.Controls.dent : ℕ → ℝ :=
+fun h => if h = 8 then 0 else 1
+Retention.Controls.missed_last :
+  8 ∈ dates 3 ∧ 8 ∈ triple 3 2 2 ∧ triple 3 2 2 ∈ cohorts 3 ∧ ∀ A ∈ Controls.shortened, 8 ∉ A
+Retention.Controls.deletion_breaks_witness :
+  boundedByLast 3 Controls.dent ∧
+    Matches 3 Controls.dent ∧
+      (∀ A ∈ Controls.shortened, ∃ f, closeOn Controls.dent f A 0) ∧ ¬globalFit 3 Controls.dent (10000 * 0)
