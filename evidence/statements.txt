@@ -133,3 +133,335 @@ Retention.Controls.deletion_breaks_witness :
   boundedByLast 3 Controls.dent ∧
     Matches 3 Controls.dent ∧
       (∀ A ∈ Controls.shortened, ∃ f, closeOn Controls.dent f A 0) ∧ ¬globalFit 3 Controls.dent (10000 * 0)
+@[reducible] def Retention.Person : Type :=
+↑Rate × MeasureTheory.ProbabilityMeasure ↑Rate
+def Retention.success : Person → NNReal → ↑Rate :=
+fun p h => ⟨↑p.1 + (1 - ↑p.1) * ∫ (u : ↑Rate), ↑u ^ ↑h ∂↑p.2, ⋯⟩
+Retention.success_zero (p : Person) : success p 0 = 1
+def Retention.fails : Person → ℕ → ℝ :=
+fun p h => 1 - ↑(success p ↑h)
+def Retention.mix : Person → MeasureTheory.Measure ↑Rate :=
+fun p => ENNReal.ofReal ↑p.1 • MeasureTheory.Measure.dirac 1 + ENNReal.ofReal (1 - ↑p.1) • ↑p.2
+Retention.fails_eq (p : Person) : fails p = Retention.failure (mix p)
+def Retention.rho : ℕ → Person → ℝ :=
+fun L p => loss (fails p) (dates L)
+def Retention.answer : ↑Rate → MeasureTheory.Measure Bool :=
+fun x => ProbabilityTheory.bernoulliMeasure true false x
+@[reducible] def Retention.Counts : ℕ → Type :=
+fun L => ↥(dates L) → ℕ
+@[reducible] def Retention.Record : {L : ℕ} → Counts L → Type :=
+fun {L} k => (h : ↥(dates L)) × Fin (k h) → Bool
+def Retention.answers : {L : ℕ} → (k : Counts L) → Person → MeasureTheory.Measure (Record k) :=
+fun {L} k p => MeasureTheory.Measure.pi fun s => answer (success p ↑↑s.fst)
+def Retention.recordLaw : {L : ℕ} → MeasureTheory.Measure Person → (k : Counts L) → MeasureTheory.Measure (Record k) :=
+fun {L} P k => P.bind (answers k)
+def Retention.dataLaw : {L : ℕ} →
+  {ι : Type} →
+    [Fintype ι] → MeasureTheory.Measure Person → (c : ι → Counts L) → MeasureTheory.Measure ((i : ι) → Record (c i)) :=
+fun {L} {ι} [Fintype ι] P c => MeasureTheory.Measure.pi fun i => recordLaw P (c i)
+structure Retention.Plan (L : ℕ) (ι : Type) : Type
+number of parameters: 2
+fields:
+  Retention.Plan.counts : ι → Counts L
+  Retention.Plan.reject : Set ((i : ι) → Record (self.counts i))
+constructor:
+  Retention.Plan.mk {L : ℕ} {ι : Type} (counts : ι → Counts L) (reject : Set ((i : ι) → Record (counts i))) : Plan L ι
+def Retention.Plan.power : {L : ℕ} → {ι : Type} → [Fintype ι] → Plan L ι → MeasureTheory.Measure Person → ℝ :=
+fun {L} {ι} [Fintype ι] d P => (dataLaw P d.counts).real d.reject
+structure Retention.Design (L : ℕ) (ι : Type) : Type 1
+number of parameters: 2
+fields:
+  Retention.Design.Seed : Type
+  Retention.Design.space : MeasurableSpace self.Seed
+  Retention.Design.law : MeasureTheory.Measure self.Seed
+  Retention.Design.prob : MeasureTheory.IsProbabilityMeasure self.law
+  Retention.Design.plan : self.Seed → Plan L ι
+  Retention.Design.measurable_plan : Measurable self.plan
+constructor:
+  Retention.Design.mk {L : ℕ} {ι : Type} (Seed : Type) [space : MeasurableSpace Seed] (law : MeasureTheory.Measure Seed)
+    [prob : MeasureTheory.IsProbabilityMeasure law] (plan : Seed → Plan L ι) (measurable_plan : Measurable plan) :
+    Design L ι
+def Retention.Design.power : {L : ℕ} → {ι : Type} → [Fintype ι] → Design L ι → MeasureTheory.Measure Person → ℝ :=
+fun {L} {ι} [Fintype ι] d P => ∫ (s : d.Seed), (d.plan s).power P ∂d.law
+def Retention.Plan.design : {L : ℕ} → {ι : Type} → Plan L ι → Design L ι :=
+fun {L} {ι} d =>
+  { Seed := Unit, space := PUnit.instMeasurableSpace, law := MeasureTheory.Measure.dirac (), prob := ⋯,
+    plan := fun x => d, measurable_plan := ⋯ }
+def Retention.Null : ℕ → MeasureTheory.Measure Person → Prop :=
+fun L P => ∀ᵐ (p : Person) ∂P, rho L p = 0
+def Retention.Far : ℕ → ℝ → MeasureTheory.Measure Person → Prop :=
+fun L ε P => ε ^ 2 ≤ ∫ (p : Person), rho L p ^ 2 ∂P
+def Retention.Design.Valid : {L : ℕ} → {ι : Type} → [Fintype ι] → Design L ι → ℝ → Prop :=
+fun {L} {ι} [Fintype ι] d ε =>
+  (∀ (P : MeasureTheory.Measure Person), MeasureTheory.IsProbabilityMeasure P → Null L P → d.power P ≤ 1 / 3) ∧
+    ∀ (P : MeasureTheory.Measure Person), MeasureTheory.IsProbabilityMeasure P → Far L ε P → 1 - d.power P ≤ 1 / 3
+def Retention.answerPair : NNReal → NNReal → Person → MeasureTheory.Measure (Bool × Bool) :=
+fun h g p => (answer (success p h)).prod (answer (success p g))
+def Retention.pairLaw : MeasureTheory.Measure Person → NNReal → NNReal → MeasureTheory.Measure (Bool × Bool) :=
+fun P h g => P.bind (answerPair h g)
+def Retention.det : (ℕ → ℝ) → ℕ → ℝ :=
+fun y t => y t * (y (3 * t) - y (2 * t)) - (y (2 * t) - y t) ^ 2
+def Retention.gam : ℝ :=
+3 / 5120
+def Retention.attended : {L : ℕ} → Counts L → Finset ↥(dates L) :=
+fun {L} k => {h | k h ≠ 0}
+Retention.lemma_matching (p : Person) {h g : ℕ} (hh : 0 < h) (hg : h < g) :
+  ∃ b v, ∀ (x : ℕ), x = h ∨ x = g → fails p x = ↑b * (1 - ↑v ^ x)
+Retention.det_variance (μ : MeasureTheory.Measure ↑Rate) [MeasureTheory.IsProbabilityMeasure μ] (t : ℕ) :
+  det (Retention.failure μ) t =
+    1 / 2 * ∫ (u : ↑Rate), ∫ (w : ↑Rate), (1 - ↑u ^ t) * (1 - ↑w ^ t) * (↑u ^ t - ↑w ^ t) ^ 2 ∂μ ∂μ
+Retention.lemma_increments {L : ℕ} (hL : 1 ≤ L) (p : Person) :
+  (∀ i < L, 0 ≤ det (fails p) (day i)) ∧
+    (det (fails p) 1 = 0 ↔ rho L p = 0) ∧
+      ∀ i < L,
+        ∀ (b : ℝ),
+          0 < b →
+            b ≤ 1 →
+              (∀ (c : ℕ), c = 1 ∨ c = 2 ∨ c = 3 → fails p (c * day i) ≤ b) →
+                3 * b ^ 2 / 512 ≤ det (fails p) (day i) → gam * b ≤ rho L p
+Retention.mean_det (P : MeasureTheory.Measure Person) [MeasureTheory.IsProbabilityMeasure P] :
+  ∫ (p : Person), det (fails p) 1 ∂P = twoFailures P 1 3 + twoFailures P 1 2 - twoFailures P 2 2 - twoFailures P 1 1
+Retention.null_iff_pairs {L : ℕ} (hL : 1 ≤ L) (P : MeasureTheory.Measure Person)
+  [MeasureTheory.IsProbabilityMeasure P] :
+  Null L P ↔ twoFailures P 1 3 + twoFailures P 1 2 - twoFailures P 2 2 - twoFailures P 1 1 = 0
+Retention.apart_pairs {h g : NNReal} (hh : 0 < h) (hg : 0 < g) (hne : h ≠ g) :
+  joint sameNull h g < joint sameAlt h g ∧
+    joint sameAlt h g - joint sameNull h g = 1 / 8 * ∫ (j : ℕ), (↑(wave j) ^ ↑h - ↑(wave j) ^ ↑g) ^ 2 ∂scaleLaw
+Retention.two_answers {L : ℕ} (hL : 1 ≤ L) :
+  (∀ (P Q : MeasureTheory.Measure Person),
+      MeasureTheory.IsProbabilityMeasure P →
+        MeasureTheory.IsProbabilityMeasure Q →
+          (∀ h ∈ dates L, ∀ g ∈ dates L, pairLaw P ↑h ↑g = pairLaw Q ↑h ↑g) → (Null L P ↔ Null L Q)) ∧
+    ∀ (ε : ℝ),
+      0 < ε →
+        ε ≤ 3 / 10240 →
+          (∃ P Q,
+              MeasureTheory.IsProbabilityMeasure P ∧
+                MeasureTheory.IsProbabilityMeasure Q ∧
+                  Null L P ∧ Far L ε Q ∧ ∀ (h : NNReal), 0 < h → pairLaw P h h = pairLaw Q h h) ∧
+            ∀ (ι : Type) [inst : Fintype ι] (d : Design L ι),
+              (∀ (s : d.Seed) (i : ι), ∑ h, (d.plan s).counts i h ≤ 2) →
+                d.Valid ε → (3 / 5120) ^ 4 / 36 * (↑L ^ 2 / ε ^ 4) ≤ ↑(Fintype.card ι)
+def Retention.factor : ℕ → ℝ → ℝ :=
+fun m z => if h : ∃ q, 0 ≤ q ∧ q ≤ 1 ∧ z * S m q = 1 then h.choose else 0
+def Retention.normal : ℕ → ℕ → ℝ → ℝ :=
+fun m c z => z * S c (factor m z)
+Retention.normal_value {m c : ℕ} (hm : 2 ≤ m) {q : ℝ} (hq : 0 ≤ q) (hu : q ≤ 1) :
+  1 / S m q ∈ Set.Icc (1 / ↑m) 1 ∧ normal m c (1 / S m q) = S c q / S m q
+Retention.hasDerivWithinAt_normal {m c : ℕ} {z : ℝ} (hm : 2 ≤ m) (hz : z ∈ Set.Icc (1 / ↑m) 1) :
+  HasDerivWithinAt (normal m c)
+    (S c (factor m z) - S m (factor m z) * (Retention.slope c (factor m z) / Retention.slope m (factor m z)))
+    (Set.Icc (1 / ↑m) 1) z
+Retention.slopes {m : ℕ} (hm : 3 ≤ m) :
+  (∀ (c : ℕ),
+      c = 2 ∨ c = 3 →
+        MonotoneOn (normal m c) (Set.Icc (1 / ↑m) 1) ∧
+          LipschitzOnWith (↑c) (normal m c) (Set.Icc (1 / ↑m) 1) ∧
+            DifferentiableOn ℝ (normal m c) (Set.Icc (1 / ↑m) 1)) ∧
+    ∀ z ∈ Set.Icc (1 / ↑m) 1,
+      (z ≤ 1 / 8 → 3 / 2 ≤ derivWithin (normal m 2) (Set.Icc (1 / ↑m) 1) z) ∧
+        (4 / 5 ≤ z → derivWithin (normal m 2) (Set.Icc (1 / ↑m) 1) z ≤ 1 / 2) ∧ 1 - (1 - z) ^ 2 ≤ normal m 2 z
+@[reducible] def Retention.Cohort : ℕ → Type :=
+fun L => ↥(cohorts L)
+def Retention.visits : {L : ℕ} → ℕ → Finset ℕ → Counts L :=
+fun {L} R A h => if ↑h ∈ A then R else 0
+def Retention.freq : {L : ℕ} → {k : Counts L} → Record k → ℕ → ℝ :=
+fun {L} {k} r h => if hh : h ∈ dates L then (∑ j, if r ⟨⟨h, hh⟩, j⟩ = true then 0 else 1) / ↑(k ⟨h, hh⟩) else 0
+def Retention.cohortPlan : (L n : ℕ) → ℕ → (Finset ℕ → (ℕ → ℝ) → ℝ) → ℝ → Plan L (Cohort L × Fin n) :=
+fun L n R S θ => { counts := fun i => visits R ↑i.1, reject := {d | ∃ i, θ < S (↑i.1) (freq (d i))} }
+def Retention.Accurate : ℕ → (Finset ℕ → (ℕ → ℝ) → ℝ) → ℝ → Prop :=
+fun L S ζ => ∀ A ∈ cohorts L, ∀ (y : ℕ → ℝ), loss y A - ζ ≤ S A y ∧ S A y ≤ loss y A + 3 * ζ
+Retention.triple_tail {L : ℕ} (k : Counts L) (p : Person) {A : Finset ℕ} (hA : A ⊆ dates L) (hc : A.card ≤ 3) {R : ℕ}
+  (hR : 0 < R) (hk : ∀ (h : ℕ) (hh : h ∈ dates L), h ∈ A → k ⟨h, hh⟩ = R) {z : ℝ} (hz : 0 ≤ z) :
+  (answers k p).real {r | ∃ h ∈ A, z < |freq r h - fails p h|} ≤ 6 * Real.exp (-2 * ↑R * z ^ 2)
+Retention.cohort_mass {L : ℕ} (hL : 1 ≤ L) (P : MeasureTheory.Measure Person) [MeasureTheory.IsProbabilityMeasure P]
+  {ε e : ℝ} (he : 0 < e) (hle : e ≤ ε) (hP : Far L ε P) :
+  3 * e ^ 2 / 4 ≤ ∑ A, P.real {p | e / 20000 ≤ loss (fails p) ↑A}
+Retention.three_visit_test :
+  ∃ C,
+    0 < C ∧
+      ∀ (L : ℕ),
+        1 ≤ L →
+          ∀ (ε : ℝ),
+            0 < ε →
+              ε ≤ 1 / 4 →
+                ∃ n R d,
+                  (∀ (i : Cohort L × Fin n) (h : ↥(dates L)), d.counts i h = if ↑h ∈ ↑i.1 then R else 0) ∧
+                    Fintype.card (Cohort L × Fin n) = (2 * L - 1) * n ∧
+                      ↑(Fintype.card (Cohort L × Fin n)) ≤ C * (↑L / ε ^ 2) ∧
+                        ↑R ≤ C * (Real.log (2 * ↑L / ε) / ε ^ 2) ∧
+                          ∀ (P : MeasureTheory.Measure Person),
+                            MeasureTheory.IsProbabilityMeasure P →
+                              (Null L P → d.power P < 1 / 3) ∧ (Far L ε P → 1 - d.power P < 1 / 3)
+@[irreducible] def Retention.power : ℕ → ℕ → ℕ → ℕ :=
+fun P n =>
+  WellFounded.Nat.fix (fun x => x) fun h a =>
+    if h0 : h = 0 then 2 ^ P
+    else
+      let s := a (h / 2) ⋯;
+      let t := s * s / 2 ^ P;
+      if h : h % 2 = 1 then t * n / 2 ^ P else t
+@[irreducible] def Retention.products : ℕ → ℕ :=
+WellFounded.Nat.fix (fun x => x) fun h a => if h0 : h = 0 then 0 else a (h / 2) ⋯ + (1 + h % 2)
+Retention.products_le {h : ℕ} (hh : 0 < h) : products h ≤ 2 * (Nat.log 2 h + 1)
+Retention.power_error {P n : ℕ} (hn : n ≤ 2 ^ P) (h : ℕ) :
+  ↑(power P n h) / 2 ^ P ≤ (↑n / 2 ^ P) ^ h ∧
+    (↑n / 2 ^ P) ^ h - ↑h / 2 ^ P ≤ ↑(power P n h) / 2 ^ P ∧
+      (1 ≤ h → (↑n / 2 ^ P) ^ h - (↑h - 1) / 2 ^ P ≤ ↑(power P n h) / 2 ^ P)
+def Retention.scales : ℕ → ℕ → ℕ → Finset ℕ :=
+fun β H P =>
+  insert 0
+    (Finset.image (fun x => (2 ^ β + x.2) * 2 ^ (P - (β + x.1 + 1))) (Finset.range H ×ˢ Finset.range (2 ^ β + 1)))
+def Retention.candidates : ℕ → ℕ → ℕ → Finset (ℕ × ℕ) :=
+fun β H P => Finset.range (2 ^ β + 1) ×ˢ scales β H P
+Retention.candidates_card (β H P : ℕ) : (candidates β H P).card ≤ (2 ^ β + 1) * (H * (2 ^ β + 1) + 1)
+Retention.scale_near {β H P T : ℕ} (hT : T * 2 ^ β ≤ 2 ^ H) (hP : β + H ≤ P) {w : ℝ} (h0 : 0 ≤ w) (h1 : w ≤ 1) :
+  ∃ W ∈ scales β H P, ∀ h ≤ T, |(1 - w) ^ h - (1 - ↑W / 2 ^ P) ^ h| ≤ 1 / 2 ^ β
+Retention.grid_accurate {L β H P : ℕ} (hT : terminal L * 2 ^ β ≤ 2 ^ H) (hP : β + H ≤ P) :
+  Accurate L (gridLoss β H P) (1 / 2 ^ β)
+def Retention.groupSize : ℕ → ℕ :=
+fun a => 4 * 4 ^ a
+@[irreducible] def Retention.mesh : ℕ → ℕ :=
+fun a => a + 19
+def Retention.bands : ℕ → ℕ → ℕ :=
+fun L a => L + 1 + mesh a
+def Retention.digits : ℕ → ℕ → ℕ :=
+fun L a => mesh a + bands L a + 2
+def Retention.answersEach : ℕ → ℕ → ℕ :=
+fun L a => 4 ^ mesh a * Nat.clog 2 (36 * ((2 * L - 1) * groupSize a))
+def Retention.accepts : ℕ → ℕ → Finset ℕ → (ℕ → ℕ) → Bool :=
+fun L a A k =>
+  decide
+    (∃ c ∈ candidates (mesh a) (bands L a) (digits L a),
+      ∀ h ∈ A,
+        40000 * 2 ^ a *
+            |↑(k h) * 2 ^ (mesh a + digits L a) -
+                ↑(answersEach L a) * ↑c.1 * (2 ^ digits L a - ↑(power (digits L a) (2 ^ digits L a - c.2) h))| ≤
+          ↑(answersEach L a) * 2 ^ (mesh a + digits L a))
+def Retention.failures : {L : ℕ} → {k : Counts L} → Record k → ℕ → ℕ :=
+fun {L} {k} r h => if hh : h ∈ dates L then {j | r ⟨⟨h, hh⟩, j⟩ = false}.card else 0
+def Retention.finitePlan : (L a : ℕ) → Plan L (Cohort L × Fin (groupSize a)) :=
+fun L a =>
+  { counts := fun i => visits (answersEach L a) ↑i.1, reject := {d | ∃ i, accepts L a (↑i.1) (failures (d i)) = false} }
+Retention.finite_errors {L a : ℕ} (hL : 1 ≤ L) {ε : ℝ} (hle : 1 / 2 ^ a ≤ ε) (P : MeasureTheory.Measure Person)
+  [MeasureTheory.IsProbabilityMeasure P] :
+  (Null L P → (finitePlan L a).power P < 1 / 3) ∧ (Far L ε P → 1 - (finitePlan L a).power P < 1 / 3)
+def Retention.work : ℕ → ℕ → ℕ :=
+fun L a =>
+  ∑ i, (3 * answersEach L a + ∑ _c ∈ candidates (mesh a) (bands L a) (digits L a), ∑ h ∈ ↑i.1, (products h + 10))
+def Retention.width : ℕ → ℕ → ℕ :=
+fun L a => 2 * digits L a + mesh a + a + (Nat.log 2 (answersEach L a) + 1) + 17
+Retention.width_spec {L a : ℕ} {c : ℕ × ℕ} (hc : c ∈ candidates (mesh a) (bands L a) (digits L a)) {k : ℕ}
+  (hk : k ≤ answersEach L a) (h g : ℕ) :
+  power (digits L a) (2 ^ digits L a - c.2) h * power (digits L a) (2 ^ digits L a - c.2) g < 2 ^ width L a ∧
+    40000 * 2 ^ a *
+          |↑k * 2 ^ (mesh a + digits L a) -
+              ↑(answersEach L a) * ↑c.1 * (2 ^ digits L a - ↑(power (digits L a) (2 ^ digits L a - c.2) h))| <
+        2 ^ width L a ∧
+      answersEach L a * 2 ^ (mesh a + digits L a) < 2 ^ width L a
+def Retention.blend : ↑Rate →
+  MeasureTheory.Measure Person → MeasureTheory.Measure Person → MeasureTheory.Measure Person :=
+fun w P Q => ENNReal.ofReal (1 - ↑w) • P + ENNReal.ofReal ↑w • Q
+Retention.blend_energy {L : ℕ} {k : Counts L} (w : ↑Rate) {P Q : MeasureTheory.Measure Person}
+  [MeasureTheory.IsProbabilityMeasure P] [MeasureTheory.IsProbabilityMeasure Q] (h : Covers P Q k) :
+  recordEnergy P (blend w P Q) k = 1 + ↑w ^ 2 * (recordEnergy P Q k - 1)
+def Retention.outlier : Person :=
+double 1 0 halfRate
+Retention.outlier_distance {L : ℕ} (hL : 1 ≤ L) : 1 / 224 ≤ rho L outlier
+Retention.two_dates_insufficient {C : ℝ} (hC : 0 < C) :
+  ∃ ε₀,
+    0 < ε₀ ∧
+      ∀ (ε : ℝ),
+        0 < ε →
+          ε ≤ ε₀ →
+            ∀ (ι : Type) [inst : Fintype ι] (d : Design 1 ι),
+              (∀ (s : d.Seed) (i : ι), (attended ((d.plan s).counts i)).card ≤ 2) →
+                d.Valid ε → C * (↑1 / ε ^ 2) < ↑(Fintype.card ι)
+def Retention.drift : ℕ → ℕ → ℝ :=
+fun L h => (∑ j ∈ Finset.range L, (1 - ↑(root (j + 1)) ^ h)) / (4 * ↑L)
+def Retention.slowPerson : (L : ℕ) → [NeZero L] → ↑Rate → Person :=
+fun L [NeZero L] v => (0, ⟨slowLaw L v, ⋯⟩)
+Retention.fails_slow (L : ℕ) [NeZero L] (v : ↑Rate) {h : ℕ} (hh : 0 < h) :
+  fails (slowPerson L v) h = level v + drift L h
+Retention.rho_slow (L : ℕ) [NeZero L] (hL : 16 ≤ L) (v : ↑Rate) : 1 / 200 ≤ rho L (slowPerson L v)
+Retention.local_energy {L : ℕ} {k : Counts L} [NeZero L] {t : ℕ}
+  (ht : ∀ (h : ↥(dates L)), k h ≠ 0 → ↑h = t ∨ ↑h = 2 * t ∨ ↑h = 3 * t) {R : ℝ} (hR : ∀ (h : ↥(dates L)), ↑(k h) ≤ R)
+  (hR0 : 0 ≤ R) :
+  Covers flatPeople (slowPeople L) k ∧ recordEnergy flatPeople (slowPeople L) k ≤ 3 * Real.exp (4 * R / ↑L ^ 2)
+Retention.local_triples_insufficient {C₁ C₂ : ℝ} (hC₁ : 0 < C₁) (hC₂ : 0 < C₂) :
+  ∃ L₀,
+    ∀ (L : ℕ),
+      L₀ ≤ L →
+        ∀ (ε : ℝ),
+          ε = ↑L ^ (-(2 / 3)) →
+            ∀ (ι : Type) [inst : Fintype ι] (d : Design L ι),
+              (∀ (s : d.Seed) (i : ι),
+                  ∃ j < L,
+                    ∀ (h : ↥(dates L)), (d.plan s).counts i h ≠ 0 → ↑h = day j ∨ ↑h = 2 * day j ∨ ↑h = 3 * day j) →
+                ↑(Fintype.card ι) ≤ C₁ * (↑L / ε ^ 2) →
+                  (∀ (s : d.Seed) (i : ι) (h : ↥(dates L)),
+                      ↑((d.plan s).counts i h) ≤ C₂ * (Real.log (2 * ↑L / ε) / ε ^ 2)) →
+                    ¬d.Valid ε
+Retention.three_visits :
+  (∀ (L : ℕ) (hL : 1 ≤ L) (p : Person), rho L p ≤ 10000 * worst hL (fails p)) ∧
+    (∃ C,
+        0 < C ∧
+          ∀ (L : ℕ),
+            1 ≤ L →
+              ∀ (ε : ℝ),
+                0 < ε →
+                  ε ≤ 1 / 4 →
+                    (∃ a, ε / 2 < 1 / 2 ^ a ∧ 1 / 2 ^ a ≤ ε) ∧
+                      ∀ (a : ℕ),
+                        ε / 2 < 1 / 2 ^ a →
+                          1 / 2 ^ a ≤ ε →
+                            ∃ N R,
+                              N = Fintype.card (Cohort L × Fin (groupSize a)) ∧
+                                (∀ (i : Cohort L × Fin (groupSize a)) (h : ↥(dates L)),
+                                    (finitePlan L a).counts i h = if ↑h ∈ ↑i.1 then R else 0) ∧
+                                  ↑N ≤ C * (↑L / ε ^ 2) ∧
+                                    ↑R ≤ C * (Real.log (2 * ↑L / ε) / ε ^ 2) ∧
+                                      ∑ i, (attended ((finitePlan L a).counts i)).card = 3 * N ∧
+                                        ∑ i, ∑ h, (finitePlan L a).counts i h = 3 * N * R ∧
+                                          ↑(3 * N * R) ≤ C * (↑L * Real.log (2 * ↑L / ε) / ε ^ 4) ∧
+                                            (∀ (P : MeasureTheory.Measure Person),
+                                                MeasureTheory.IsProbabilityMeasure P →
+                                                  (Null L P → (finitePlan L a).power P < 1 / 3) ∧
+                                                    (Far L ε P → 1 - (finitePlan L a).power P < 1 / 3)) ∧
+                                              (finitePlan L a).design.Valid ε ∧
+                                                ↑(work L a) * ↑(width L a) ^ 2 ≤ C * (↑L / ε) ^ 8) ∧
+      (∀ (C₁ : ℝ),
+          0 < C₁ →
+            ∃ ε₀,
+              0 < ε₀ ∧
+                ∀ (ε : ℝ),
+                  0 < ε →
+                    ε ≤ ε₀ →
+                      ∀ (ι : Type) [inst : Fintype ι] (d : Design 1 ι),
+                        (∀ (s : d.Seed) (i : ι), (attended ((d.plan s).counts i)).card ≤ 2) →
+                          d.Valid ε → C₁ * (↑1 / ε ^ 2) < ↑(Fintype.card ι)) ∧
+        ∀ (C₁ C₂ : ℝ),
+          0 < C₁ →
+            0 < C₂ →
+              ∃ L₀,
+                ∀ (L : ℕ),
+                  L₀ ≤ L →
+                    ∀ (ε : ℝ),
+                      ε = ↑L ^ (-(2 / 3)) →
+                        ∀ (ι : Type) [inst : Fintype ι] (d : Design L ι),
+                          (∀ (s : d.Seed) (i : ι),
+                              ∃ j < L,
+                                ∀ (h : ↥(dates L)),
+                                  (d.plan s).counts i h ≠ 0 → ↑h = day j ∨ ↑h = 2 * day j ∨ ↑h = 3 * day j) →
+                            ↑(Fintype.card ι) ≤ C₁ * (↑L / ε ^ 2) →
+                              (∀ (s : d.Seed) (i : ι) (h : ↥(dates L)),
+                                  ↑((d.plan s).counts i h) ≤ C₂ * (Real.log (2 * ↑L / ε) / ε ^ 2)) →
+                                ¬d.Valid ε
+Retention.Controls.populations {L : ℕ} (hL : 1 ≤ L) {ε : ℝ} (h0 : 0 < ε) (h1 : ε ≤ 1 / 224) :
+  (∃ P, MeasureTheory.IsProbabilityMeasure P ∧ Null L P) ∧
+    (∃ Q, MeasureTheory.IsProbabilityMeasure Q ∧ Far L ε Q) ∧
+      ∀ (P : MeasureTheory.Measure Person), Null L P → ¬Far L ε P
+Retention.Controls.constant_rules {L : ℕ} (hL : 1 ≤ L) {ε : ℝ} (h0 : 0 < ε) (h1 : ε ≤ 1 / 224) {ι : Type} [Fintype ι]
+  (c : ι → Counts L) :
+  ¬{ counts := c, reject := ∅ }.design.Valid ε ∧ ¬{ counts := c, reject := Set.univ }.design.Valid ε
+Retention.Controls.rounding : power 3 7 2 = 6 ∧ power 3 7 3 = 5 ∧ products 3 = 4

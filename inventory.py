@@ -9,6 +9,10 @@ MATHLIB = "d13f23b723b8a846827a245b89c10fc7d3f11612"
 REPORTS = {"Audit": "evidence/dependencies.txt", "Statements": "evidence/statements.txt"}
 SOURCES = {"Audit", "Retention", "Statements"}
 ROOTS = {
+    "three_visits", "two_answers", "lemma_matching", "lemma_increments", "slopes", "normal_value",
+    "three_visit_test", "width_spec", "two_dates_insufficient", "local_triples_insufficient",
+    "outlier_distance", "apart_pairs", "null_iff_pairs", "Controls.populations",
+    "Controls.constant_rules", "Controls.rounding",
     "bad_triple", "calendar_bound", "calendar_witness", "model_matches", "failure_integral",
     "uniform_witness", "normalized_step", "Approx.propagate", "Point.regions", "Point.lip",
     "loss_spec", "Controls.one_scale", "Controls.no_decline", "Controls.closed_threshold",

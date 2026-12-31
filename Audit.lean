@@ -5,6 +5,29 @@ open Lean Retention
 run_cmd do
   let env ← getEnv
   let targets : List (Name × List Name) := [
+    (``Retention.three_visits, [``three_visit_bound, ``calendar_bound, ``finite_test, ``finite_errors,
+      ``three_visit_bound, ``cohort_mass, ``triple_tail, ``grid_accurate, ``power_error, ``size_work,
+      ``size_width, ``two_dates_insufficient, ``local_triples_insufficient, ``Design.comparison]),
+    (``Retention.two_answers, [``pairs_identify, ``mean_det, ``det_zero_iff, ``same_pairs,
+      ``far_sameAlt, ``two_answers_bound, ``pair_energy, ``Design.comparison, ``det_witness]),
+    (``Retention.lemma_matching, [``power_moment_real, ``two_dates]),
+    (``Retention.lemma_increments, [``det_variance, ``single_of_det, ``det_change, ``loss_spec]),
+    (``Retention.slopes, [``hasDerivWithinAt_normal, ``slope_lower, ``slope_upper, ``Point.lip,
+      ``Point.rise, ``S_cross]),
+    (``Retention.normal_value, [``factor_spec, ``S_gap_abs]),
+    (``Retention.three_visit_test, [``cohort_errors, ``exact_accurate, ``people_cost,
+      ``repeats_cost]),
+    (``Retention.width_spec, [``power_le, ``candidates, ``width]),
+    (``Retention.two_dates_insufficient, [``matching, ``matched_dominates, ``blend_energy,
+      ``rho_mixed]),
+    (``Retention.local_triples_insufficient, [``averaged_energy, ``drift_local, ``rho_slow,
+      ``fails_slow, ``blend_energy, ``exists_large]),
+    (``Retention.outlier_distance, [``det_fit]),
+    (``Retention.apart_pairs, [``scaleLaw, ``sameNull, ``sameAlt, ``success]),
+    (``Retention.null_iff_pairs, [``mean_det, ``det_zero_iff]),
+    (``Retention.Controls.populations, [``outlier_distance, ``rho_single]),
+    (``Retention.Controls.constant_rules, [``far_outlier]),
+    (``Retention.Controls.rounding, [``power, ``products]),
     (``Retention.bad_triple, [``calendar_bound, ``worst_attained, ``minimum_exists,
       ``normalized_step, ``Point.regions, ``model_matches, ``Approx.propagate]),
     (``Retention.calendar_bound, [``calendar_witness, ``worst_fits, ``loss_spec, ``worst_attained,
@@ -47,7 +70,8 @@ run_cmd do
       let mod := env.header.moduleNames[idx]!
       unless (`Retention).isPrefixOf mod do continue
       count := count + 1
-      if root == ``Retention.bad_triple && (`Retention.Controls).isPrefixOf n then
+      if [``Retention.bad_triple, ``three_visits, ``two_answers].contains root &&
+          (`Retention.Controls).isPrefixOf n then
         throwError "unexpected dependency on a control {n}"
       let c ← getConstInfo n
       for dep in c.getUsedConstantsAsSet do
